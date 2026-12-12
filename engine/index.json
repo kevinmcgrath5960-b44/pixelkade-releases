@@ -1,7 +1,15 @@
 {
   "format": 1,
-  "latest": "3.72",
+  "latest": "3.73",
   "packs": [
+    {
+      "version": "3.73",
+      "hostApi": 1,
+      "file": "engine-3.73.js",
+      "size": 284973,
+      "sha256": "8a74d2ee48986c262db14d938a19f8477073354313b40682f690895125a03d21",
+      "built": "2026-12-12T12:51:24.338Z"
+    },
     {
       "version": "3.72",
       "hostApi": 1,
