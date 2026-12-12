@@ -1672,7 +1672,7 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
   var SCORE_KEY = "__scores";
   window.scores = {
     submit: function (points, name) {
-      if (window.settings && window.settings.trainerUsed) return 0;
+      if (trainerUsed) return 0;
       var v = Math.floor(Number(points));
       if (!isFinite(v) || v <= 0) return 0;
       var list = window.scores.top(10);
@@ -3728,6 +3728,7 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
   var settings = { musicOn: true, musicVol: 0.5, sfxVol: 0.6 };
   var savedGameOptions = {};
   var optionDraft = {};
+  var trainerUsed = false;
   var paused = false;
   var menuSel = 0;
   var menuPage = "main"; // "main" | "keys" | "game" | "trainer"
@@ -3825,13 +3826,8 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
   // the document reloads, which is a cold start (init() runs afresh).
   function restartGame() {
     paused = false;
-    // Restart-only choices become the game's live settings at this boundary.
-    var specs = window.settings && Array.isArray(window.settings.optionSpec) ? window.settings.optionSpec : [];
-    for (var i = 0; i < specs.length; i++) window.settings.options[specs[i].id] = optionDraft[specs[i].id];
-    if (window.settings) {
-      window.settings.trainerActive = trainerActive();
-      window.settings.trainerUsed = window.settings.trainerActive;
-    }
+    // Restart-only choices are now part of the boot settings. A cold reload
+    // reads the saved per-game values; warm-reset games should do the same.
     if (typeof window.onReset === "function") {
       try { window.onReset(); return; } catch (e) { post("error", "onReset(): " + e.message); }
     }
@@ -3852,7 +3848,8 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
     var key = String(gameSettings.storageKey || "game");
     var stored = savedGameOptions[key] && typeof savedGameOptions[key] === "object" ? savedGameOptions[key] : {};
     var specs = Array.isArray(gameSettings.optionSpec) ? gameSettings.optionSpec : [];
-    if (!gameSettings.options || typeof gameSettings.options !== "object") gameSettings.options = {};
+    optionDraft = {};
+    var resolvedOptions = {};
     for (var i = 0; i < specs.length; i++) {
       var o = specs[i], v = Object.prototype.hasOwnProperty.call(stored, o.id) ? stored[o.id] : gameSettings.options[o.id];
       if (o.type === "toggle") v = !!v;
@@ -3863,10 +3860,13 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
         if (!valid) v = o.default;
       }
       optionDraft[o.id] = v;
-      gameSettings.options[o.id] = v;
+      resolvedOptions[o.id] = v;
     }
-    gameSettings.trainerActive = trainerActive();
-    gameSettings.trainerUsed = gameSettings.trainerActive;
+    // settings is the game's public configuration. Keep its option values
+    // resolved at boot; pause-menu state (trainerUsed and saved drafts) remains
+    // engine-private, so the game's settings object is never mutated.
+    window.settings = Object.assign({}, gameSettings, { options: resolvedOptions });
+    trainerUsed = trainerActive();
   }
   function saveSettings() {
     var payload = { musicOn: settings.musicOn, musicVol: settings.musicVol, sfxVol: settings.sfxVol, gameOptions: savedGameOptions };
@@ -3906,8 +3906,7 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
       var gameKey = String((window.settings && window.settings.storageKey) || "game");
       savedGameOptions[gameKey] = Object.assign({}, savedGameOptions[gameKey] || {}, optionDraft);
       if (o.apply !== "restart") window.settings.options[o.id] = v;
-      window.settings.trainerActive = trainerActive();
-      if (window.settings.trainerActive) window.settings.trainerUsed = true;
+      if (o.category === "trainer" && !optionSame(v, o.default)) trainerUsed = true;
     }
     else return;
     applySettings();
@@ -3956,7 +3955,7 @@ var PixelkadeEngine=(()=>{var Ve=Object.create;var B=Object.defineProperty;var z
     var pageTitle = menuPage === "keys" ? "CONTROLS" : menuPage === "game" ? "GAME OPTIONS" : menuPage === "trainer" ? "TRAINER" : "PAUSED";
     ctx.fillText(pageTitle, px + pw / 2, py + Math.round(ph * 0.12));
     if (menuPage === "keys") { drawKeysPage(px, py, pw, ph, fs); ctx.restore(); return; }
-    if (menuPage === "trainer" && window.settings && window.settings.trainerUsed) {
+    if (menuPage === "trainer" && trainerUsed) {
       ctx.font = Math.max(8, Math.round(fs * 0.65)) + "px monospace";
       ctx.fillStyle = "#ffcd75"; ctx.textAlign = "center";
       ctx.fillText((trainerActive() ? "TRAINER ACTIVE" : "TRAINER USED") + " - HIGH SCORES DISABLED", px + pw / 2, py + Math.round(ph * 0.205));
